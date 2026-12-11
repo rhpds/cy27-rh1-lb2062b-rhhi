@@ -19,6 +19,10 @@
   gather_facts: false
   become: false
   tasks:
+    # Both the key URL and the image live on Red Hat's public endpoints, which
+    # rate-limit anonymous traffic. A full-size rehearsal calls this from dozens
+    # of workers at once, so a single 429/5xx failed the whole module. Retry
+    # before declaring the lab's external dependencies broken.
     - name: Verify cosign can verify a Red Hat published signature
       ansible.builtin.command: >
         /usr/local/bin/cosign verify
@@ -26,6 +30,10 @@
         --key https://security.access.redhat.com/data/63405576.txt
         registry.access.redhat.com/hi/python:3.12
       changed_when: false
+      register: r_cosign_verify
+      until: r_cosign_verify.rc == 0
+      retries: 5
+      delay: 5
 
 - name: E2E - setup, solve and validate all modules
   hosts: all:!localhost
